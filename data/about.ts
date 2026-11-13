@@ -1,11 +1,19 @@
-export const ABOUT = [
-  "Hi! I'm Amarnath.",
-  "",
-  "A passionate developer who loves building things.",
-  "I specialize in full-stack development with a focus on",
-  "creating clean, efficient, and user-friendly applications.",
-  "",
-  "When I'm not coding, you'll find me exploring new",
-  "technologies, contributing to open source, or",
-  "working on side projects.",
+export const ABOUT_PARAGRAPHS = [
+  "Computer Science and Engineering student with hands-on experience in full-stack web and mobile application development.",
+  "Passionate about developing secure, scalable, and user-focused applications.",
+];
+
+export const ABOUT_POINTS = [
+  {
+    title: "Full-stack",
+    body: "Web applications, mobile apps, REST APIs and authentication systems.",
+  },
+  {
+    title: "Mobile",
+    body: "Cross-platform React Native screens for Android and iOS.",
+  },
+  {
+    title: "Focus",
+    body: "Secure, scalable and user-focused applications.",
+  },
 ];

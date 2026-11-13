@@ -1,81 +1,88 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { GITHUB_USERNAME } from "@/lib/github";
 
 type Day = {
-  count: number;
   date: string;
+  count: number;
+  level: number;
 };
 
 type Week = Day[];
 
-const GITHUB_USER = "AmarnathSooraj";
+const GITHUB_USER = GITHUB_USERNAME;
 
-const CONTRIBUTIONS_QUERY = `
-  query($username: String!, $from: DateTime!, $to: DateTime!) {
-    user(login: $username) {
-      contributionsCollection(from: $from, to: $to) {
-        contributionCalendar {
-          totalContributions
-          weeks {
-            contributionDays {
-              contributionCount
-              date
-            }
-          }
-        }
-      }
-    }
-  }
-`;
-
-function getLevel(count: number): number {
-  if (count === 0) return 0;
-  if (count <= 3) return 1;
-  if (count <= 6) return 2;
-  if (count <= 9) return 3;
-  return 4;
-}
-
+// GitHub's green contribution palette. The empty-cell tone is adapted to the
+// dark card so the graph reads as part of the surface.
 const LEVEL_COLORS = [
-  "bg-[#161b22]",
-  "bg-[#0e4429]",
-  "bg-[#006d32]",
-  "bg-[#26a641]",
-  "bg-[#39d353]",
+  "#4b4b45",
+  "#9be9a8",
+  "#40c463",
+  "#30a14e",
+  "#216e39",
 ];
 
-const LEVEL_BORDER = [
-  "border-[#161b22]",
-  "border-[#0e4429]",
-  "border-[#006d32]",
-  "border-[#26a641]",
-  "border-[#39d353]",
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
-function ContributionBlock({ level }: { level: number }) {
+function ContributionBlock({
+  level,
+  count,
+  date,
+}: {
+  level: number;
+  count: number;
+  date: string;
+}) {
+  const label = count === 1 ? "contribution" : "contributions";
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${date}T00:00:00Z`));
   return (
-    <div
-      className={`w-3 h-3 rounded-sm ${LEVEL_COLORS[level]} border ${LEVEL_BORDER[level]}`}
-      style={{ minWidth: "10px", minHeight: "10px" }}
+    <span
+      title={`${count} ${label} on ${formatted}`}
+      className="block aspect-square w-full shrink-0 rounded-[2px] transition-transform duration-200 hover:scale-125"
+      style={{ backgroundColor: LEVEL_COLORS[level] ?? LEVEL_COLORS[0] }}
     />
   );
 }
 
-function monthLabel(weeks: Week[]): string[] {
-  const labels: string[] = [];
-  let lastMonth = -1;
+function monthLabels(weeks: Week[]): (string | null)[] {
+  const labels: (string | null)[] = [];
+  let last = -1;
+
   weeks.forEach((week, i) => {
-    if (week.length === 0) return;
-    const firstDay = week[0];
-    if (!firstDay) return;
-    const date = new Date(firstDay.date);
-    const month = date.getMonth();
-    if (month !== lastMonth) {
-      labels[i] = date.toLocaleString("default", { month: "short" });
-      lastMonth = month;
+    const first = week[0];
+    if (!first) {
+      labels[i] = null;
+      return;
+    }
+    const month = new Date(first.date).getUTCMonth();
+    if (month !== last) {
+      labels[i] = MONTHS[month];
+      last = month;
+    } else {
+      labels[i] = null;
     }
   });
+
   return labels;
 }
 
@@ -84,140 +91,212 @@ export default function GithubContributions() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const scrollContainer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    async function fetchContributions() {
-      const now = new Date();
-      const from = new Date(now);
-      from.setFullYear(from.getFullYear() - 1);
-      const toStr = now.toISOString();
-      const fromStr = from.toISOString();
+    // When the graph is wider than the card, start at the most recent weeks.
+    // On wider viewports it fits, so this is a no-op.
+    if (weeks.length && scrollContainer.current) {
+      const el = scrollContainer.current;
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [weeks.length]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
       try {
-        const res = await fetch("/api/github/contributions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: CONTRIBUTIONS_QUERY,
-            variables: {
-              username: GITHUB_USER,
-              from: fromStr,
-              to: toStr,
-            },
-          }),
-        });
-
-        if (!res.ok) {
-          const errText = await res.text();
-          let msg = `GitHub API error (${res.status})`;
-          try {
-            const errJson = JSON.parse(errText);
-            if (errJson?.message) msg = errJson.message;
-          } catch {}
-          throw new Error(msg);
-        }
+        const res = await fetch("/api/github/contributions");
+        if (!res.ok) throw new Error(`Request failed (${res.status})`);
 
         const json = await res.json();
+        if (cancelled) return;
 
-        if (json.errors) {
-          throw new Error(json.errors[0]?.message || "GraphQL error");
+        if (json.error || !Array.isArray(json.weeks)) {
+          throw new Error(json.error ?? "No contribution data");
         }
 
-        const calendar =
-          json.data?.user?.contributionsCollection?.contributionCalendar;
-        if (!calendar) throw new Error("No contribution data found");
-
-        setTotal(calendar.totalContributions);
-        setWeeks(
-          calendar.weeks.map(
-            (w: { contributionDays: { contributionCount: number; date: string }[] }) =>
-              w.contributionDays.map((d) => ({
-                count: d.contributionCount,
-                date: d.date,
-              }))
-          )
-        );
+        setWeeks(json.weeks);
+        setTotal(json.total ?? 0);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error");
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Could not load contributions"
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    fetchContributions();
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const dayNames = ["", "Mon", "", "Wed", "", "Fri", ""];
+  useEffect(() => {
+    if (loading || error) return;
+
+    gsap.registerPlugin(ScrollTrigger);
+
+    const node = root.current;
+    if (!node) return;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      gsap.set("[data-cell]", { scale: 1, opacity: 1 });
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      const cells = gsap.utils.toArray<HTMLElement>("[data-cell]", node);
+
+      gsap.fromTo(
+        cells,
+        { scale: 0.4, opacity: 0 },
+        {
+          scale: 1,
+          opacity: 1,
+          duration: 0.65,
+          ease: "power2.out",
+          stagger: {
+            amount: 1.4,
+            grid: [7, weeks.length],
+            from: "start",
+          },
+          scrollTrigger: {
+            trigger: node,
+            start: "top 88%",
+            once: true,
+          },
+        }
+      );
+    }, node);
+
+    return () => ctx.revert();
+  }, [loading, error, weeks.length]);
 
   if (loading) {
     return (
-      <div className="text-[#66b3ff] py-2" style={{ fontSize: "clamp(0.8125rem,2.5vw,1.125rem)" }}>
-        Fetching contribution data...
+      <div className="flex h-48 w-full max-w-[60rem] items-center justify-center rounded-2xl border border-white/10 bg-ink">
+        <span className="h-2 w-2 animate-pulse-dot rounded-full bg-paper" />
+        <span className="ml-3 font-mono text-[0.8rem] tracking-[0.16em] text-on-dark/70 uppercase">
+          Loading contributions
+        </span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="text-[#ff3355] py-2" style={{ fontSize: "clamp(0.8125rem,2.5vw,1.125rem)" }}>
-        Error: {error}
+      <div className="w-full max-w-[60rem] rounded-2xl border border-white/10 bg-ink p-5">
+        <p className="text-sm text-on-dark">Contribution graph is unavailable</p>
+        <p className="mt-1 text-[0.9rem] text-on-dark/70">{error}</p>
+        <a
+          href={`https://github.com/${GITHUB_USER}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex min-h-11 items-center text-[0.9rem] text-paper underline decoration-white/30 underline-offset-[6px] transition-colors hover:decoration-white"
+        >
+          View on GitHub
+        </a>
       </div>
     );
   }
 
-  const labels = monthLabel(weeks);
+  const labels = monthLabels(weeks);
+  const dayNames = ["", "Mon", "", "Wed", "", "Fri", ""];
 
   return (
-    <div className="py-3">
-      <div className="text-[#ff69b4] mb-2" style={{ fontSize: "clamp(0.8125rem,2.5vw,1.125rem)" }}>
-        <span className="text-[#66ff99]">github.com/{GITHUB_USER}</span>
-        {" — "}
-        <span className="text-white">{total.toLocaleString()}</span> contributions in the last year
-      </div>
-
-      <div className="flex gap-1">
-        <div className="flex flex-col gap-0.5 pt-5 pr-1">
-          {dayNames.map((day, i) => (
-            <div
-              key={i}
-              className="text-[#555] text-[10px] leading-3 h-3"
-              style={{ minWidth: "24px", textAlign: "right" as const }}
-            >
-              {day}
-            </div>
-          ))}
+    <div ref={root} className="w-full max-w-[60rem]">
+      <div className="rounded-2xl border border-white/10 bg-ink p-3 sm:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
+          <p className="text-sm text-on-dark">
+            <span className="font-semibold text-on-dark">
+              {total.toLocaleString()}
+            </span>{" "}
+            contributions in the last year
+          </p>
+          <a
+            href={`https://github.com/${GITHUB_USER}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center text-[0.85rem] text-on-dark underline decoration-white/30 underline-offset-[6px] transition-colors hover:decoration-white sm:min-h-0 sm:text-[0.9rem]"
+          >
+            github.com/{GITHUB_USER}
+          </a>
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="flex gap-0.5">
+        <p className="mt-1 font-mono text-[0.72rem] tracking-[0.14em] text-on-dark/50 uppercase lg:hidden">
+          Swipe to explore timeline &rarr;
+        </p>
+
+        <div
+          ref={scrollContainer}
+          className="mt-4 min-w-0 touch-pan-x overflow-x-auto overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden"
+        >
+          <div className="mx-auto flex w-full max-w-[58rem] gap-[3px]">
+            <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-ink pt-[23px] pr-1.5 text-[0.6rem] leading-none text-on-dark/60">
+              <div className="grid flex-1 grid-rows-[repeat(7,minmax(0,1fr))] gap-[3px]">
+                {dayNames.map((day, i) => (
+                  <span key={i} className="flex items-center justify-end">
+                    {day}
+                  </span>
+                ))}
+              </div>
+            </div>
+
             {weeks.map((week, wi) => (
-              <div key={wi} className="flex flex-col gap-0.5">
-                {labels[wi] && (
-                  <div className="text-[#555] text-[10px] leading-3 h-3">
+              <div
+                key={wi}
+                className="flex min-w-[10px] flex-1 flex-col gap-[3px]"
+              >
+                <div className="relative h-5">
+                  <span className="absolute top-0 left-0 text-[0.7rem] leading-5 whitespace-nowrap text-on-dark/60">
                     {labels[wi]}
-                  </div>
-                )}
-                {week.length === 0
-                  ? Array.from({ length: 7 }).map((_, di) => (
-                      <ContributionBlock key={di} level={0} />
-                    ))
-                  : week.map((day, di) => (
-                      <div key={di} title={`${day.count} contributions on ${day.date}`}>
-                        <ContributionBlock level={getLevel(day.count)} />
-                      </div>
-                    ))}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-[3px]">
+                  {week.length === 0
+                    ? Array.from({ length: 7 }).map((_, di) => (
+                        <span
+                          key={di}
+                          data-cell
+                          className="aspect-square w-full shrink-0 rounded-[2px] opacity-0"
+                          style={{ backgroundColor: LEVEL_COLORS[0] }}
+                        />
+                      ))
+                    : week.map((day) => (
+                        <span key={day.date} data-cell className="opacity-0">
+                          <ContributionBlock
+                            level={day.level}
+                            count={day.count}
+                            date={day.date}
+                          />
+                        </span>
+                      ))}
+                </div>
               </div>
             ))}
           </div>
         </div>
-      </div>
 
-      <div className="flex items-center gap-1 mt-2 text-[10px] text-[#555]">
-        <span>Less</span>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <ContributionBlock key={level} level={level} />
-        ))}
-        <span>More</span>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3 text-[0.7rem] text-on-dark/60">
+          <div className="flex items-center gap-1.5">
+            <span>Less</span>
+            {LEVEL_COLORS.map((color) => (
+              <span
+                key={color}
+                className="aspect-square w-2.5 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+            <span>More</span>
+          </div>
+          <span className="hidden sm:block">Last 12 months</span>
+        </div>
       </div>
     </div>
   );

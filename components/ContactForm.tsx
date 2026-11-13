@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function ContactForm() {
   const [name, setName] = useState("");
@@ -12,7 +12,9 @@ export default function ContactForm() {
   const mountedRef = useRef(true);
 
   useEffect(() => {
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const TARGET_PHONE = "918075595509";
@@ -37,61 +39,90 @@ export default function ContactForm() {
     }, 2000);
   };
 
-  const inputClass =
-    "w-full bg-transparent border border-[#555] rounded px-3 py-2 text-[#ff69b4] outline-none focus:border-[#ff69b4] text-sm";
-  const labelClass = "text-[#66b3ff] text-sm";
+  const fieldClass =
+    "w-full border-b border-ink/25 bg-transparent px-0 py-3 text-base sm:text-sm text-ink outline-none transition-colors duration-300 placeholder:text-ink-soft/50 focus:border-ink";
+
+  const labelClass =
+    "mb-1 block font-mono text-[0.85rem] tracking-[0.16em] text-ink-soft uppercase";
 
   return (
-    <div className="space-y-3 py-2 max-w-md" onClick={(e) => e.stopPropagation()}>
-      <div>
-        <label className={labelClass}>Name *</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          placeholder="Your name"
-        />
+    <div className="space-y-4" onClick={(e) => e.stopPropagation()}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className={labelClass} htmlFor="contact-name">
+            Name *
+          </label>
+          <input
+            id="contact-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={fieldClass}
+            placeholder="Your name"
+            autoComplete="name"
+          />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="contact-phone">
+            Phone *
+          </label>
+          <input
+            id="contact-phone"
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className={fieldClass}
+            placeholder="+91 00000 00000"
+            autoComplete="tel"
+          />
+        </div>
       </div>
+
       <div>
-        <label className={labelClass}>Phone *</label>
+        <label className={labelClass} htmlFor="contact-email">
+          Email
+        </label>
         <input
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          className={inputClass}
-          placeholder="+1234567890"
-        />
-      </div>
-      <div>
-        <label className={labelClass}>Email</label>
-        <input
+          id="contact-email"
           type="email"
+          inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={inputClass}
-          placeholder="your@email.com"
+          className={fieldClass}
+          placeholder="you@company.com"
+          autoComplete="email"
         />
       </div>
+
       <div>
-        <label className={labelClass}>Message *</label>
+        <label className={labelClass} htmlFor="contact-message">
+          Message *
+        </label>
         <textarea
+          id="contact-message"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          className={`${inputClass} min-h-[80px] resize-y`}
-          placeholder="Your message..."
+          className={`${fieldClass} min-h-[130px] resize-y`}
+          placeholder="Tell me about your project..."
         />
       </div>
-      {error && (
-        <p className="text-[#ff3355] text-xs">{error}</p>
-      )}
+
+      {error ? <p className="text-[0.9rem] text-accent-deep">{error}</p> : null}
+
       <button
+        type="button"
         onClick={handleSend}
         disabled={sending || !name.trim() || !phone.trim() || !message.trim()}
-        className="w-full px-4 py-2 text-sm text-[#00ff41] border border-[#00ff41]/40 hover:border-[#00ff41] hover:bg-[#00ff41]/5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="mt-2 inline-flex w-full items-center justify-center gap-3 rounded-full bg-ink px-7 py-3.5 text-sm font-semibold text-on-dark transition-all duration-300 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 sm:w-auto"
       >
         {sending ? "Opening WhatsApp..." : "Send via WhatsApp"}
+        <span aria-hidden>-&gt;</span>
       </button>
+
+      <p className="mt-3 font-mono text-[0.85rem] text-ink-soft/70">
+        Opens WhatsApp with your message prefilled.
+      </p>
     </div>
   );
 }
