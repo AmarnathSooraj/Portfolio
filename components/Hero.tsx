@@ -58,14 +58,25 @@ export default function Hero() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
       gsap.set(
-        "[data-hero-word], [data-hero-role], [data-hero-tag], [data-hero-btn], [data-hero-meta], [data-hero-seal], [data-hero-portrait]",
+        "[data-hero-word], [data-hero-role], [data-hero-tag], [data-hero-btn], [data-hero-meta], [data-hero-seal], [data-hero-portrait], [data-hero-portrait-bg]",
         { opacity: 1, y: 0, yPercent: 0, scale: 1, rotate: 0 }
       );
       return;
     }
 
+    let intro: gsap.core.Timeline | undefined;
+    let played = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const start = () => {
+      if (played || !intro) return;
+      played = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      intro.play(0);
+    };
+
     const ctx = gsap.context(() => {
-      const intro = gsap.timeline({ paused: true });
+      intro = gsap.timeline({ paused: true });
 
       intro
         .fromTo(
@@ -92,6 +103,12 @@ export default function Hero() {
           "-=0.75"
         )
         .fromTo(
+          "[data-hero-portrait-bg]",
+          { opacity: 0 },
+          { opacity: 1, duration: 0.7, ease: "power2.out" },
+          "-=0.1"
+        )
+        .fromTo(
           "[data-hero-btn]",
           { opacity: 0, y: 14 },
           { opacity: 1, y: 0, duration: 0.9, ease: "power2.out", stagger: 0.08 },
@@ -110,31 +127,22 @@ export default function Hero() {
           "-=0.85"
         );
 
-      const start = () => intro.play(0);
-
-      if (
-        (window as unknown as { __appReady?: boolean }).__appReady ||
-        reduce
-      ) {
-        start();
-      } else {
-        window.addEventListener("app:ready", start, { once: true });
-        // Fallback safety timeout so mobile never gets stuck with invisible hero elements
-        const fallbackTimer = setTimeout(start, 2200);
-        return () => clearTimeout(fallbackTimer);
-      }
-
-      gsap.to("[data-hero-title]", {
-        yPercent: -8,
-        opacity: 0.5,
-        ease: "none",
-        scrollTrigger: {
-          trigger: node,
-          start: "top top",
-          end: "bottom top",
-          scrub: 0.8,
-        },
-      });
+      gsap.fromTo(
+        "[data-hero-title]",
+        { yPercent: 0, opacity: 1 },
+        {
+          yPercent: -8,
+          opacity: 0.5,
+          ease: "none",
+          immediateRender: false,
+          scrollTrigger: {
+            trigger: node,
+            start: "top top",
+            end: "bottom top",
+            scrub: 0.8,
+          },
+        }
+      );
 
       gsap.to("[data-hero-grid]", {
         yPercent: 8,
@@ -174,7 +182,19 @@ export default function Hero() {
       }
     }, node);
 
-    return () => ctx.revert();
+    if ((window as unknown as { __appReady?: boolean }).__appReady) {
+      start();
+    } else {
+      window.addEventListener("app:ready", start, { once: true });
+      // Fallback safety timeout so mobile never gets stuck with invisible hero elements
+      fallbackTimer = setTimeout(start, 2200);
+    }
+
+    return () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      window.removeEventListener("app:ready", start);
+      ctx.revert();
+    };
   }, []);
 
   return (
@@ -190,17 +210,17 @@ export default function Hero() {
       />
 
       <div className="shell relative">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/20 pb-4">
-          <span className="inline-flex items-center gap-2.5 text-[0.82rem] font-medium tracking-[0.2em] text-ink-soft uppercase">
+        <div className="flex flex-col items-center gap-y-1 border-b border-ink/20 pb-4 text-center sm:flex-row sm:flex-wrap sm:items-center sm:justify-start sm:gap-x-8 sm:gap-y-2 sm:text-left">
+          <span className="inline-flex items-center gap-2.5 text-[0.75rem] font-medium tracking-[0.2em] text-ink-soft uppercase">
             {PROFILE.available}
           </span>
-          <span className="font-mono text-[0.9rem] text-ink-soft">
+          <span className="font-mono text-[0.82rem] text-ink-soft">
             {PROFILE.location}
           </span>
         </div>
 
-        <div className="mt-8 grid gap-6 sm:mt-12 sm:gap-12 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-12 xl:gap-16">
-          <div className="max-w-fit lg:col-start-1 lg:row-start-1">
+        <div className="mt-4 grid gap-6 sm:mt-12 sm:gap-12 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-12 xl:gap-16">
+          <div className="order-1 max-w-fit lg:order-none lg:col-start-1 lg:row-start-1">
             <h1
               data-hero-title
               className="display break-words text-[clamp(2.75rem,12vw,9.5rem)] leading-[0.85] tracking-[-0.055em] text-balance text-ink sm:text-[clamp(3.5rem,13vw,9.5rem)] sm:leading-[0.8]"
@@ -219,26 +239,32 @@ export default function Hero() {
             </h1>
           </div>
 
-          <div className="order-1 flex justify-center lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center bg-[#FFA500]">
-            <Image
-              src="/amarnath.png"
-              alt="Portrait of Amarnath P S"
-              width={589}
-              height={670}
-              preload
-              unoptimized
-              data-hero-portrait
-              className="block h-auto w-[min(58vw,14rem)] opacity-0 grayscale transition duration-500 ease-out hover:grayscale-0 sm:w-64 md:w-72 lg:w-72 xl:w-80 2xl:w-96"
-            />
+          <div className="-order-1 flex justify-center px-2 sm:px-0 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-center">
+            <div className="relative w-[min(100%,21rem)] sm:w-64 md:w-72 lg:w-72 xl:w-80 2xl:w-96">
+              <div
+                aria-hidden
+                data-hero-portrait-bg
+                className="pointer-events-none absolute inset-0 bg-[#FFA500] opacity-0"
+              />
+              <Image
+                src="/amarnath.png"
+                alt="Portrait of Amarnath P S"
+                width={589}
+                height={670}
+                preload
+                unoptimized
+                data-hero-portrait
+                className="relative z-10 block h-auto w-full opacity-0 grayscale transition duration-500 ease-out hover:grayscale-0"
+              />
+            </div>
           </div>
 
           <div className="order-2 max-w-fit lg:order-none lg:col-start-1 lg:row-start-2">
             <div
               data-hero-role
-              className="flex items-center gap-3 opacity-0 md:gap-4"
+              className="flex items-center gap-2 opacity-0 md:gap-4"
             >
-              <span className="h-px w-6 bg-ink/40 md:w-10" />
-              <span className="relative flex h-8 max-w-full items-center overflow-hidden text-[clamp(1.05rem,3.4vw,2rem)] font-medium text-accent-deep md:h-10">
+              <span className="relative flex h-8 max-w-full items-center overflow-hidden text-[clamp(1.5rem,3.4vw,3rem)] font-medium text-accent-deep md:h-10">
                 <span
                   key={index}
                   className="animate-role-in block leading-none"
@@ -250,7 +276,7 @@ export default function Hero() {
 
             <p
               data-hero-tag
-              className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-ink/80 opacity-0 sm:mt-6 sm:text-lg"
+              className="mt-2 max-w-xl text-pretty text-base leading-relaxed text-ink/80 opacity-0 sm:mt-6 sm:text-lg"
             >
               {PROFILE.tagline}
             </p>

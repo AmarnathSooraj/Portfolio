@@ -31,35 +31,71 @@ const artavionMono = localFont({
   fallback: ["ui-monospace", "SFMono-Regular", "monospace"],
 });
 
+const siteUrl = "https://amarnathps.dev";
+const siteTitle = `${PROFILE.name} — Full-Stack Developer`;
+const siteDescription =
+  "Portfolio of Amarnath P S, a full-stack developer in Thrissur, Kerala building web apps, mobile apps, REST APIs, and authentication systems with React, Next.js, Node.js, and modern tooling.";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://amarnathps.dev"),
+  metadataBase: new URL(siteUrl),
   title: {
-    default: `${PROFILE.name} — Full-Stack Developer`,
+    default: siteTitle,
     template: `%s — ${PROFILE.name}`,
   },
-  description: PROFILE.tagline,
+  description: siteDescription,
+  applicationName: PROFILE.name,
   keywords: [
     "Amarnath P S",
+    "Amarnath P S portfolio",
     "Full-Stack Developer",
-    "Next.js Developer",
-    "MERN Stack",
+    "Full-Stack Developer Thrissur",
     "React Developer",
-    "Node.js",
-    "Portfolio",
+    "Next.js Developer",
+    "Node.js Developer",
+    "React Native Developer",
+    "MERN Stack Developer",
+    "Web Developer Kerala",
+    "Freelance Web Developer",
   ],
-  authors: [{ name: PROFILE.name }],
+  authors: [{ name: PROFILE.name, url: siteUrl }],
+  creator: PROFILE.name,
+  publisher: PROFILE.name,
+  alternates: {
+    canonical: "/",
+  },
+  category: "technology",
   openGraph: {
-    title: `${PROFILE.name} — Full-Stack Developer`,
-    description: PROFILE.tagline,
-    url: "https://amarnathps.dev",
+    title: siteTitle,
+    description: siteDescription,
+    url: siteUrl,
     siteName: PROFILE.name,
     type: "website",
     locale: "en_IN",
+    images: [
+      {
+        url: "/amarnath.png",
+        width: 589,
+        height: 670,
+        alt: `Portrait of ${PROFILE.name}`,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: `${PROFILE.name} — Full-Stack Developer`,
-    description: PROFILE.tagline,
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/amarnath.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
 };
 
@@ -76,6 +112,52 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": `${siteUrl}/#website`,
+        url: siteUrl,
+        name: PROFILE.name,
+        description: siteDescription,
+        inLanguage: "en-IN",
+      },
+      {
+        "@type": "Person",
+        "@id": `${siteUrl}/#person`,
+        name: PROFILE.name,
+        url: siteUrl,
+        image: `${siteUrl}/amarnath.png`,
+        jobTitle: "Full-Stack Developer",
+        description: PROFILE.summary,
+        email: `mailto:${PROFILE.email}`,
+        telephone: PROFILE.phone,
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: "Thrissur",
+          addressRegion: "Kerala",
+          addressCountry: "IN",
+        },
+        sameAs: [
+          "https://github.com/AmarnathSooraj",
+          "https://linkedin.com/in/amarnathps",
+        ],
+        knowsAbout: [
+          "React",
+          "Next.js",
+          "Node.js",
+          "React Native",
+          "Express.js",
+          "MongoDB",
+          "MySQL",
+          "REST APIs",
+          "Authentication Systems",
+        ],
+      },
+    ],
+  };
+
   return (
     <html
       lang="en"
@@ -83,6 +165,10 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="bg-paper text-ink antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <Preloader />
         <SmoothScroll />
         <Cursor />
