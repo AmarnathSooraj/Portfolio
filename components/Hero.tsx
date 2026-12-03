@@ -244,7 +244,7 @@ export default function Hero() {
               <div
                 aria-hidden
                 data-hero-portrait-bg
-                className="pointer-events-none absolute inset-0 bg-[#FFA500] opacity-0"
+                className="pointer-events-none absolute inset-0 bg-[#808080] opacity-0"
               />
               <Image
                 src="/amarnath.png"
